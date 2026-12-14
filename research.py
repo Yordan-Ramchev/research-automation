@@ -9,6 +9,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MIN_SAMPLE = 30
+# Live entry guards, enforced in code so prompt drift cannot bypass them.
+MIN_EV = 0.03
+MAX_EV = 0.20
+MAX_MODEL_MARKET_GAP = 0.08
 
 
 class ResearchError(Exception):
@@ -75,9 +79,54 @@ def rounded(value):
     return round(value, 6)
 
 
+def parse_leg(value):
+    try:
+        model, market = (float(part) for part in value.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("use MODEL_PROB,MARKET_FAIR_PROB, e.g. 0.55,0.52") from exc
+    for number in (model, market):
+        if not 0 < number < 1:
+            raise argparse.ArgumentTypeError("leg probabilities must be between 0 and 1")
+    return {"model_probability": model, "market_fair_probability": market}
+
+
+def check_gap(model, market, label):
+    gap = model - market
+    if gap > MAX_MODEL_MARKET_GAP:
+        raise ResearchError(
+            f"{label}: model {model:.4f} exceeds the de-vigged market {market:.4f} by {gap:.4f} "
+            f"(> {MAX_MODEL_MARKET_GAP}). Treat as model error and skip; log it with --stake 0 if useful."
+        )
+
+
+def live_guards(args):
+    if args.mode != "live" or args.stake == 0:
+        return
+    ev = args.probability * args.odds - 1
+    if ev < MIN_EV:
+        raise ResearchError(f"EV {ev:.4f} is below {MIN_EV}; skip or log with --stake 0.")
+    if ev > MAX_EV:
+        raise ResearchError(f"EV {ev:.4f} is above the {MAX_EV} sanity cap; assume stale price, wrong match, or model error and skip.")
+    if args.leg:
+        if len(args.leg) != 2:
+            raise ResearchError("Combinations must pass exactly two --leg values.")
+        for index, leg in enumerate(args.leg, 1):
+            check_gap(leg["model_probability"], leg["market_fair_probability"], f"Leg {index}")
+            if leg["model_probability"] <= leg["market_fair_probability"]:
+                raise ResearchError(f"Leg {index}: model probability does not exceed the de-vigged market; no edge.")
+        return
+    if args.market_probability is None:
+        raise ResearchError(
+            "Live bets require --market-probability: the de-vigged Bwin (or sharp reference) fair probability "
+            "for this selection. For a two-leg combination pass --leg MODEL,MARKET twice instead."
+        )
+    check_gap(args.probability, args.market_probability, "Selection")
+
+
 def log_decision(args):
     if args.stake > args.bankroll:
         raise ResearchError("Stake cannot exceed the recorded bankroll")
+    live_guards(args)
     implied = 1 / args.odds
     full_kelly = max(0, (args.probability * args.odds - 1) / (args.odds - 1))
     record = {
@@ -100,6 +149,9 @@ def log_decision(args):
         "stake": args.stake,
         "stake_fraction": rounded(args.stake / args.bankroll) if args.bankroll else 0,
         "full_kelly_fraction": rounded(full_kelly),
+        "market_fair_probability": args.market_probability,
+        "reference_source": args.reference,
+        "legs": args.leg or None,
         "reasoning": args.reasoning,
         "sources": args.source,
         "notes": args.notes,
@@ -182,6 +234,7 @@ def build_summary(data_dir):
     for row in rows:
         grouped[f"{row['decision']['mode']}:{row['decision']['sport']}:{row['decision']['market']}"].append(row)
     overall = metrics(rows)
+    open_bets = [d for d in decisions if d["id"] not in result_by_decision and d.get("action") == "bet"]
     insights = []
     resolved_count = overall["wins"] + overall["losses"]
     if resolved_count < MIN_SAMPLE:
@@ -203,7 +256,9 @@ def build_summary(data_dir):
     return {
         "generated_at": timestamp(),
         "decisions": len(decisions),
-        "open": len(decisions) - len(rows),
+        "open": len(open_bets),
+        "open_stake": rounded(sum(d["stake"] for d in open_bets)),
+        "skips": sum(d.get("action") == "skip" for d in decisions),
         "overall": overall,
         "by_mode_sport_market": {group: metrics(group_rows) for group, group_rows in sorted(grouped.items())},
         "insights": insights,
@@ -212,6 +267,46 @@ def build_summary(data_dir):
 
 def show_summary(args):
     print(json.dumps(build_summary(args.data_dir), ensure_ascii=False))
+
+
+def write_state(args):
+    decisions = read_records(args.data_dir, "decisions")
+    results = read_records(args.data_dir, "results")
+    reviews = read_records(args.data_dir, "reviews")
+    settled = {item["decision_id"]: item for item in results}
+    summary = build_summary(args.data_dir)
+    open_bets = [d for d in decisions if d["id"] not in settled and d.get("action") == "bet"]
+    today = datetime.now(timezone.utc).date().isoformat()
+    placed_today = [d for d in decisions if d.get("action") == "bet" and d["logged_at"].startswith(today)]
+    o = summary["overall"]
+    lines = [
+        "# Live State",
+        "",
+        f"Generated {summary['generated_at']} by `research.py state`. Regenerated, never hand-edited.",
+        "",
+        f"- Balance reported by caller: {'€%.2f' % args.balance if args.balance is not None else 'not supplied'}",
+        f"- Open bets: {len(open_bets)} | open stake €{summary['open_stake']:.2f} (cap €15.00)",
+        f"- Bets logged today (UTC): {len(placed_today)} (session cap 30)",
+        f"- Settled: {o['wins']}W / {o['losses']}L / {o['voids']}V | net €{o['net_profit']:.2f} | ROI {o['roi']} | Brier {o['mean_brier_score']} | CLV {o['mean_clv']}",
+        "",
+        "## Open bets",
+        "",
+        "| Decision | Event time | Selection | Odds | Model | Market | Stake |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for d in open_bets:
+        lines.append(
+            f"| {d['id']} | {d.get('event_time') or '?'} | {d['selection']} | {d['decimal_odds']} | "
+            f"{d['model_probability']} | {d.get('market_fair_probability')} | €{d['stake']:.2f} |"
+        )
+    lines += ["", "## Insights", ""] + [f"- {item}" for item in summary["insights"] or ["None."]]
+    if reviews:
+        last = reviews[-1]
+        lines += ["", "## Last review", "", f"{last['reviewed_at']}: {last['notes'][:500]}"]
+    path = data_path(args.data_dir, "STATE").with_suffix(".md")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(json.dumps({"state": str(path), "open": len(open_bets), "open_stake": summary["open_stake"]}))
 
 
 def review(args):
@@ -249,6 +344,9 @@ def build_parser():
     log_parser.add_argument("--reasoning", required=True)
     log_parser.add_argument("--source", action="append", default=[])
     log_parser.add_argument("--mode", choices=["paper", "live"], default="paper")
+    log_parser.add_argument("--market-probability", type=probability, help="De-vigged market fair probability for this selection; required for live singles")
+    log_parser.add_argument("--reference", help="Where the market probability came from, e.g. 'bwin devig' or 'pinnacle devig'")
+    log_parser.add_argument("--leg", action="append", type=parse_leg, help="Combination leg as MODEL,MARKET; pass twice")
     log_parser.add_argument("--notes")
     add_data_dir(log_parser)
     log_parser.set_defaults(handler=log_decision)
@@ -264,6 +362,11 @@ def build_parser():
     summary_parser = subparsers.add_parser("summary", help="Calculate ROI, calibration, CLV, and review signals")
     add_data_dir(summary_parser)
     summary_parser.set_defaults(handler=show_summary)
+
+    state_parser = subparsers.add_parser("state", help="Regenerate STATE.md in the data directory")
+    state_parser.add_argument("--balance", type=non_negative, help="Current Bwin available balance")
+    add_data_dir(state_parser)
+    state_parser.set_defaults(handler=write_state)
 
     review_parser = subparsers.add_parser("review", help="Append a review and an optional policy change")
     review_parser.add_argument("--notes", required=True)

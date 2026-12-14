@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "sports-skills": {
+      "command": "/Users/yordanramchev/WebstormProjects/Eleven/betting-research/.venv/bin/sports-skills",
+      "args": ["mcp"]
+    }
+  }
+}

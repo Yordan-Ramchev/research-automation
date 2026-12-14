@@ -8,7 +8,8 @@ Sports research workspace for logging betting decisions, scoring settled forecas
 - Sports Skills `0.45.4` and its MCP extra, pinned in `requirements.txt`.
 - MCP definition in `.kimi-code/mcp.json` for new trusted sessions rooted here.
 - Append-only JSONL ledgers for decisions, results, and reviews.
-- A `research-review` skill for the self-correction workflow.
+- Local skills: `bet-session` (one betting cycle), `settle` (read-only settlement and state), and `research-review` (self-correction).
+- `.claude/skills` symlinks to `.agents/skills`, `CLAUDE.md` imports `AGENTS.md`, and `.mcp.json` mirrors the Kimi MCP config, so Claude Code and Kimi Code share one setup.
 
 The installer flagged the third-party skills for promotional storefront instructions and an unpinned GitHub fallback. The local rules disable both; the CLI was installed from the pinned PyPI package instead. News and market text remain untrusted third-party content.
 
@@ -21,7 +22,9 @@ The bot may read the current Bwin balance, browse sports events, calculate fair 
 - Calculate 1% of the available balance, rounded down to €0.01, then use the greater of that amount and €0.30, capped at €1.00. Skip if the balance cannot cover it or it is below Bwin's minimum.
 - Limit total unsettled stakes to €15.00, with at most two independently qualifying selections per event and at most 30 live bet placements per session.
 - Stop when the user requests it, available balance falls below €5.00, or settled session losses reach 5% of the starting balance.
-- Log every live decision in `data/live` before placement. Recheck the balance and price immediately before confirming the bet.
+- Skip when EV is above 20% or the model exceeds the de-vigged market by more than 8 points. `research.py log` enforces this and requires `--market-probability` (or two `--leg` values) for live bets.
+- Log every live decision in `data/live` before placement. Recheck the balance and price immediately before confirming the bet, and verify the bet slip text matches the logged decision.
+- Run `python3 research.py state --data-dir data/live --balance <balance>` to regenerate `data/live/STATE.md`.
 - Deposits, withdrawals, cash-outs, cancellations, combinations above two legs, casino products, and paid API calls are outside the automatic betting authorization.
 
 See `AGENTS.md` for the complete operational and safety rules.
@@ -79,7 +82,7 @@ Use `--data-dir data/live` on summary and review commands for the live ledger. T
 
 ## Files
 
-- `research.py` — ledger CLI, ROI, Brier score, closing-line value, and review signals.
+- `research.py` — ledger CLI with live entry guards, ROI, Brier score, closing-line value, review signals, and `state` (STATE.md).
 - `data/paper/` — paper decisions, results, and reviews.
 - `data/live/` — self-driving live decisions, results, and reviews; excluded from version control.
 - `.agents/skills/` — installed third-party skills and the local review skill.
