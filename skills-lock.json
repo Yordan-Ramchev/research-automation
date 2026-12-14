@@ -1,0 +1,54 @@
+{
+  "skills": {
+    "betting": {
+      "commit": "aa6591b0ddd4cd31739eb1abc4d03a16eeb2e9f9",
+      "computedHash": "4b596b1b28ca58e0e074e47d7643a47ad963f32c0a96f7d1a0c281afec93863f",
+      "skillPath": "skills/betting/SKILL.md",
+      "source": "machina-sports/sports-skills",
+      "sourceType": "github"
+    },
+    "football-data": {
+      "commit": "aa6591b0ddd4cd31739eb1abc4d03a16eeb2e9f9",
+      "computedHash": "88250a71860267dc711412f82be0db563a75dfb0ce4891ac355831858ca29f1a",
+      "skillPath": "skills/football-data/SKILL.md",
+      "source": "machina-sports/sports-skills",
+      "sourceType": "github"
+    },
+    "markets": {
+      "commit": "aa6591b0ddd4cd31739eb1abc4d03a16eeb2e9f9",
+      "computedHash": "b5e03d5c72a1441e86ab4d62d6590ac5cea12ae45cce3459eb8e859f0c0df47c",
+      "skillPath": "skills/markets/SKILL.md",
+      "source": "machina-sports/sports-skills",
+      "sourceType": "github"
+    },
+    "nba-data": {
+      "commit": "aa6591b0ddd4cd31739eb1abc4d03a16eeb2e9f9",
+      "computedHash": "3ac7b5f9c946b297c3c879874436d86b7ef68b45739795a18bc019a2ca90c5d3",
+      "skillPath": "skills/nba-data/SKILL.md",
+      "source": "machina-sports/sports-skills",
+      "sourceType": "github"
+    },
+    "polymarket": {
+      "commit": "aa6591b0ddd4cd31739eb1abc4d03a16eeb2e9f9",
+      "computedHash": "8de6a09237c8c578a14f7c14d89d5de32474a2e664ae57cd3570612c07ec3c7e",
+      "skillPath": "skills/polymarket/SKILL.md",
+      "source": "machina-sports/sports-skills",
+      "sourceType": "github"
+    },
+    "sports-news": {
+      "commit": "aa6591b0ddd4cd31739eb1abc4d03a16eeb2e9f9",
+      "computedHash": "4df0097fb72c6cdcf10dca4e775aaf702c7bb7fbc26637e58fee0710d5231e7b",
+      "skillPath": "skills/sports-news/SKILL.md",
+      "source": "machina-sports/sports-skills",
+      "sourceType": "github"
+    },
+    "tennis-data": {
+      "commit": "aa6591b0ddd4cd31739eb1abc4d03a16eeb2e9f9",
+      "computedHash": "4f4afb6cab513226ec25c3b4bcf2302c3ca6bc696c53411a43e8aba6ccdac7f2",
+      "skillPath": "skills/tennis-data/SKILL.md",
+      "source": "machina-sports/sports-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
